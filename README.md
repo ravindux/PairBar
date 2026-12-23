@@ -4,6 +4,8 @@ A small Mac menu bar app for Logitech mice and keyboards that connect through a
 USB dongle. It shows how much charge each device has left and lets you change
 common settings without opening another app.
 
+Website: [ravindux.github.io/PairBar](https://ravindux.github.io/PairBar/)
+
 PairBar is unofficial. It is not affiliated with, endorsed by or supported by
 Logitech.
 

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PairBar: Logitech battery and controls in the Mac menu bar</title>
+<meta name="description" content="A free, open source Mac menu bar app that shows the battery of Logitech mice and keyboards and changes their settings.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PairBar">
+<meta property="og:description" content="Battery and controls for your Logitech mouse and keyboard, in the Mac menu bar.">
+<meta property="og:url" content="https://ravindux.github.io/PairBar/">
+<meta property="og:image" content="https://ravindux.github.io/PairBar/icon.png">
+<meta property="og:image:alt" content="PairBar icon: a key with a green bolt next to a white mouse">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+:root {
+  --page: #fbfdfc; --text: #17282b; --quiet: #4d6165; --line: #d9e4e3;
+  --accent: #0a6a7c; --on-accent: #ffffff;
+  --menu: #f7f9f9; --menu-text: #1c2526; --menu-off: #59686a; --menu-line: #d3dbdb; --bar: #eef4f3;
+  --green: #1f9d4d; --orange: #cc6c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1718; --text: #e6efee; --quiet: #a3b5b6; --line: #29393b;
+    --accent: #6fd3c1; --on-accent: #0b2226;
+    --menu: #263032; --menu-text: #eef4f4; --menu-off: #a9b8b9; --menu-line: #3e4b4d; --bar: #1c2628;
+    --green: #35c768; --orange: #ff9f2e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--text);
+  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+.column { max-width: 768px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 72px; }
+header img { display: block; width: 112px; height: 112px; margin-left: -11px; }
+h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; margin: 16px 0 12px; }
+.lead { font-size: 21px; line-height: 1.45; margin: 0 0 28px; max-width: 30em; text-wrap: balance; }
+h2 { font-size: 25px; line-height: 1.25; letter-spacing: -0.01em; margin: 72px 0 16px; }
+p, ul, ol, dl { margin: 0 0 16px; }
+p, dd, li { text-wrap: pretty; }
+.keep { white-space: nowrap; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-bottom: 18px; }
+.button {
+  background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none;
+  padding: 11px 22px; border-radius: 10px;
+}
+.button:hover { text-decoration: underline; }
+.button:focus-visible { border-radius: 10px; }
+.quiet { color: var(--quiet); font-size: 15px; }
+
+/* The drawn menu */
+figure { margin: 48px 0 0; }
+.screen {
+  border-radius: 16px; overflow: hidden; padding-bottom: 44px;
+  background: linear-gradient(165deg, #a3e4a8, #35b39d 48%, #0a7d8c);
+  font-size: 14px; line-height: 1.3; color: var(--menu-text);
+}
+.bar { background: var(--bar); height: 32px; padding: 0 18px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+.bar span { display: inline-flex; align-items: center; gap: 4px; }
+.bar svg, .menu svg { display: block; flex: none; }
+.menu {
+  width: 320px; max-width: calc(100% - 24px); margin: 6px 12px 0 auto; padding: 6px 0;
+  background: var(--menu); border-radius: 10px; box-shadow: 0 12px 32px rgb(0 40 45 / .32);
+}
+.menu div { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 28px; position: relative; }
+.menu .sub { padding-left: 46px; }
+.menu .more::after { content: "›"; margin-left: auto; font-size: 17px; line-height: 1; }
+.menu .on::before { content: "✓"; position: absolute; left: 11px; }
+.menu .key { margin-left: auto; color: var(--menu-off); }
+.menu .device { color: var(--menu-off); }
+.menu .rule { height: 1px; padding: 0; margin: 6px 14px; background: var(--menu-line); }
+.green { color: var(--green); } .orange { color: var(--orange); }
+
+dt { font-weight: 600; margin-top: 20px; }
+dd { margin: 2px 0 0; }
+li { margin-bottom: 8px; }
+ol, ul { padding-left: 24px; }
+.warning { border-left: 3px solid var(--orange); padding-left: 18px; margin: 24px 0; }
+footer { border-top: 1px solid var(--line); margin-top: 72px; padding: 28px 0 56px; }
+footer p { margin-bottom: 6px; }
+@media (max-width: 480px) {
+  header { padding-top: 40px; }
+  h1 { font-size: 38px; }
+  .lead { font-size: 19px; }
+  h2 { margin-top: 56px; }
+}
+</style>
+</head>
+<body>
+<div class="column">
+<header>
+  <img src="icon.png" width="112" height="112" alt="PairBar icon: a key with a green bolt next to a white mouse">
+  <h1>PairBar</h1>
+  <p class="lead">Battery and controls for your Logitech mouse and keyboard, in the Mac menu bar.</p>
+  <p class="actions">
+    <a class="button" href="https://github.com/ravindux/PairBar/releases/latest">Download for Mac</a>
+    <a href="https://github.com/ravindux/PairBar">View on GitHub</a>
+  </p>
+  <p class="quiet">Free and open source. macOS 13 or later. Needs a Logi Bolt or Unifying USB dongle.</p>
+</header>
+
+<main>
+<figure>
+  <div class="screen" role="img" aria-label="Illustration of PairBar. The menu bar shows a green mouse at 80% and an orange keyboard at 45% with a charging bolt. The open menu lists each device with its settings, then smooth scrolling, the percentage option, open at login and quit.">
+    <svg width="0" height="0" style="position:absolute">
+      <symbol id="mouse" viewBox="0 0 12 18"><path fill="currentColor" d="M5.4 0A5.4 5.4 0 0 0 0 5.4v7.2a6 6 0 0 0 12 0V5.4A5.4 5.4 0 0 0 6.6 0v3a1.2 1.2 0 0 1 .6 1v2a1.2 1.2 0 0 1-2.4 0V4a1.2 1.2 0 0 1 .6-1z"/></symbol>
+      <symbol id="keyboard" viewBox="0 0 22 14"><path fill="currentColor" fill-rule="evenodd" d="M2.5 0h17A2.5 2.5 0 0 1 22 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-17A2.5 2.5 0 0 1 0 11.500v-9A2.500 2.500 0 0 1 2.500 0zM3 3v2h2V3zm3.500 0v2h2V3zM10 3v2h2V3zm3.500 0v2h2V3zM17 3v2h2V3zM3 6.200v2h2v-2zm3.500 0v2h2v-2zm3.500 0v2h2v-2zm3.500 0v2h2v-2zm3.500 0v2h2v-2zM6 9.500v1.700h10V9.500z"/></symbol>
+      <symbol id="bolt" viewBox="0 0 8 12"><path fill="currentColor" d="M5.500 0 0 7h3.300L2.400 12 8 4.800H4.600z"/></symbol>
+    </svg>
+    <div class="bar">
+      <span><svg class="green" width="11" height="16"><use href="#mouse"/></svg> 80%</span>
+      <span><svg class="orange" width="22" height="14"><use href="#keyboard"/></svg><svg width="7" height="11"><use href="#bolt"/></svg> 45%</span>
+    </div>
+    <div class="menu">
+      <div class="device"><svg class="green" width="22" height="16"><use href="#mouse"/></svg>MX Master 3S &nbsp; 80%</div>
+      <div class="sub more">Pointer Speed</div>
+      <div class="sub more">Scroll Wheel</div>
+      <div class="sub">Reverse Scroll Direction</div>
+      <div class="sub more">Buttons</div>
+      <div class="rule"></div>
+      <div class="device"><svg class="orange" width="22" height="14"><use href="#keyboard"/></svg>MX Keys S &nbsp; 45%, charging</div>
+      <div class="sub more">Backlight</div>
+      <div class="sub">Use F1–F12 as Standard Function Keys</div>
+      <div class="rule"></div>
+      <div class="more">Smooth Scrolling</div>
+      <div class="on">Show Percentage in Menu Bar</div>
+      <div>Open at Login</div>
+      <div>Quit PairBar <span class="key">⌘Q</span></div>
+    </div>
+  </div>
+</figure>
+
+<h2>What it does</h2>
+<dl>
+  <dt>Battery at a glance</dt>
+  <dd>One icon per device: green above 50%, orange up to 50% and red when low. A bolt shows while a device is charging.</dd>
+  <dt>Mouse controls</dt>
+  <dd>Set the pointer speed, wheel mode and scroll direction, and give the extra buttons an action such as Mission Control or Copy.</dd>
+  <dt>Keyboard controls</dt>
+  <dd>Set the backlight, and choose whether <span class="keep">F1–F12</span> work as standard or media keys.</dd>
+  <dt>Smooth scrolling</dt>
+  <dd>Optional, for ordinary mouse wheels. It is off until you turn it on.</dd>
+</dl>
+<p class="quiet">Each control appears only if your device supports it.</p>
+
+<h2>Installing</h2>
+<ol>
+  <li><a href="https://github.com/ravindux/PairBar/releases/latest">Download the latest version</a> and unzip it.</li>
+  <li>Move PairBar to your Applications folder and open it once. macOS blocks it, because the app is not notarized by Apple.</li>
+  <li>Open System Settings &gt; Privacy &amp; Security, scroll down and click <strong>Open Anyway</strong>, then confirm with <strong>Open</strong>. Apple <a href="https://support.apple.com/en-us/102445">explains this step</a>.</li>
+</ol>
+<p>Do the last step only if you trust this app. You can also <a href="https://github.com/ravindux/PairBar#build-and-run">build it from source</a> instead.</p>
+
+<h2>Good to know</h2>
+<ul>
+  <li>PairBar makes no network connections.</li>
+  <li>It needs the Accessibility permission only for smooth scrolling and for button actions that send a key or a click.</li>
+  <li>It has been tested with an MX Master 3S and an MX Keys S on a Logi Bolt dongle, on macOS 26. The README lists <a href="https://github.com/ravindux/PairBar#supported-devices">what is still untested</a>, including Intel Macs and Unifying dongles.</li>
+</ul>
+<p class="warning"><strong>Turn smooth scrolling off before you remove the Accessibility permission or update PairBar.</strong> Developers have reported that removing this permission from an app that is filtering input can freeze the mouse and keyboard until the Mac is restarted. PairBar has a safeguard, but it is <a href="https://github.com/ravindux/PairBar#smooth-scrolling">untested</a>.</p>
+</main>
+
+<footer class="quiet">
+  <p>PairBar is unofficial. It is not affiliated with, endorsed by or supported by Logitech.</p>
+  <p><a href="https://github.com/ravindux/PairBar/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/ravindux/PairBar">PairBar on GitHub</a></p>
+</footer>
+</div>
+</body>
+</html>
