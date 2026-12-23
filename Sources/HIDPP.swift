@@ -145,7 +145,8 @@ private final class Receiver {
             while !inbox.isEmpty {
                 let r = inbox.removeFirst()
                 guard r.count >= 7, r[1] == slot else { continue }
-                if verbose { print("  < \(hex(r))") }
+                // Software ID 0 means an event, such as a key press. Those are never printed.
+                if verbose, r[3] & 0x0F != 0 || r[2] == 0x8F || r[2] == 0xFF { print("  < \(hex(r))") }
                 if r[2] == feature, r[3] == call { return .data(Array(r[4...])) }
                 // 0x8F: error from the dongle. 0xFF: error from the device.
                 if r[2] == 0x8F || r[2] == 0xFF, r[3] == feature, r[4] == call { return .error(r[5]) }
@@ -384,7 +385,10 @@ private final class Receiver {
             _ = call(slot, f, 1, [host, on ? 1 : 0])
             ok = call(slot, f, 0, [host]).map { $0[1] != 0 } == on
         case .button(let id, let on):
-            guard id != Button.left, id != Button.right, let f = index(of: 0x1B04, slot: slot) else { return Self.missing }
+            // Checked here again, so that no caller can ever take over typing or the main mouse buttons.
+            guard let kind = index(of: 0x0005, slot: slot).flatMap({ call(slot, $0, 2) })?.first,
+                  kind == 0 ? BrightnessKey.all.contains(id) : id != Button.left && id != Button.right,
+                  let f = index(of: 0x1B04, slot: slot) else { return Self.missing }
             // 1 is the new value, 2 says to change it. Only until the mouse is turned off; zeros keep the rest.
             _ = call(slot, f, 3, [UInt8(id >> 8), UInt8(id & 0xFF), on ? 3 : 2, 0, 0])
             ok = isDiverted(slot, f, id) == on

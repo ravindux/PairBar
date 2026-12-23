@@ -3,8 +3,9 @@ import AppKit
 /// The keyboard's brightness keys. No other key is ever taken over.
 enum BrightnessKey {
     static let down: UInt16 = 0xC7, up: UInt16 = 0xC8
+    static let all: Set<UInt16> = [down, up]
 
-    static func canOffer(_ id: UInt16, flags: UInt8) -> Bool { (id == down || id == up) && Button.canOffer(id, flags: flags) }
+    static func canOffer(_ id: UInt16, flags: UInt8) -> Bool { all.contains(id) && Button.canOffer(id, flags: flags) }
 }
 
 /// One of 16 steps up or down, landing on the same marks from any starting value.

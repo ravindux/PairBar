@@ -34,6 +34,9 @@ lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/$name"
 rm -f "${binaries[@]}"
 cp Info.plist "$app/Contents/Info.plist"
 
+# "--options runtime" below stops other programs from loading code into the app,
+# which would let them use its Accessibility permission.
+
 # Optional icon: a 1024 x 1024 AppIcon.png next to this script.
 rm -f "$app/Contents/Resources/AppIcon.icns"
 if [ -f AppIcon.png ]; then
@@ -49,7 +52,7 @@ fi
 if $release; then
   strip -Sx "$app/Contents/MacOS/$name"
   # Ad hoc on purpose: a personal certificate would put its owner's name in the download.
-  codesign --force --sign - "$app"
+  codesign --force --options runtime --sign - "$app"
   version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
   zip=build/$name-$version.zip
   rm -f "$zip"
@@ -61,5 +64,5 @@ fi
 
 # macOS keeps the Accessibility permission across builds only with a real identity.
 identity=$(security find-identity -v -p codesigning | awk '/"Apple Development:/ {print $2; exit}')
-codesign --force --sign "${identity:--}" "$app" || codesign --force --sign - "$app"
+codesign --force --options runtime --sign "${identity:--}" "$app" || codesign --force --options runtime --sign - "$app"
 echo "Built $app"

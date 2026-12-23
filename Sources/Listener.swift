@@ -4,6 +4,7 @@ import IOKit.hid
 /// Where one device keeps the features that send events.
 struct Indexes {
     var battery, buttons, wireless: UInt8?
+    var isKeyboard = false
 }
 
 enum Event: Equatable {
@@ -32,8 +33,9 @@ struct Events {
             return letGo(id) + [.changed]
         }
         guard r[2] == known.buttons, r[0] == 0x11, r.count >= 12 else { return [] }
-        // Up to four buttons held now, padded with zeros.
-        let now = stride(from: 4, to: 12, by: 2).map { UInt16(r[$0]) << 8 | UInt16(r[$0 + 1]) }.filter { $0 != 0 }
+        // Up to four buttons held now, padded with zeros. From a keyboard, anything but the
+        // brightness keys is dropped at once, even if another app diverted it.
+        let now = stride(from: 4, to: 12, by: 2).map { UInt16(r[$0]) << 8 | UInt16(r[$0 + 1]) }.filter { $0 != 0 && (!known.isKeyboard || BrightnessKey.all.contains($0)) }
         let before = held[id] ?? []
         held[id] = Set(now)
         return before.subtracting(now).sorted().map { .released(id, $0) }

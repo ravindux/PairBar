@@ -174,6 +174,10 @@ off smooth scrolling in other apps, such as Mos or LinearMouse, first.
   without this permission.
 - **Notifications:** only for the low battery alert.
 
+PairBar never receives what you type. From a keyboard it takes over the two
+brightness keys and drops anything else, and it doesn't open the dongle's keyboard
+interface. It doesn't ask for Input Monitoring.
+
 PairBar makes no network connections.
 
 The download is signed ad hoc, and so is your own build if your Mac has no Apple

@@ -303,7 +303,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     private func updateListener() {
         listener.events.indexes = readings.mapValues {
-            Indexes(battery: $0.batteryIndex, buttons: $0.buttonIndex, wireless: $0.wirelessIndex)
+            Indexes(battery: $0.batteryIndex, buttons: $0.buttonIndex, wireless: $0.wirelessIndex,
+                    isKeyboard: $0.isKeyboard)
         }
     }
 
@@ -356,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private func pressed(_ button: UInt16, on id: String) {
         guard let r = readings[id] else { return }
         if r.isKeyboard {
-            if button == BrightnessKey.down || button == BrightnessKey.up { brightness.pressed(button) }
+            if BrightnessKey.all.contains(button) { brightness.pressed(button) }
             return
         }
         buttons.action(r.name, button)?.run()
