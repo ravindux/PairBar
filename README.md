@@ -43,6 +43,7 @@ entry from the Accessibility list first. See the warning under
   percentage beside each icon can be turned off.
 - Shows a bolt while a device is on power.
 - Sends one notification when a device gets low.
+- Lets the keyboard's brightness keys control an external monitor.
 - Keeps the last reading of a device that is asleep or away.
 - Optionally smooths scrolling for mouse wheels.
 
@@ -115,7 +116,7 @@ Bluetooth or only by cable are not supported.
 
 Tested with an MX Master 3S and an MX Keys S on one Logi Bolt dongle, on
 macOS 26. Pressing the MX Master 3S thumb button to open Mission Control works.
-Changing the brightness of one monitor over DDC/CI works, on macOS 27.
+Changing the brightness of one external monitor works, on macOS 27.
 
 Not tested yet:
 
@@ -124,8 +125,8 @@ Not tested yet:
 - Unifying dongles
 - Any other device
 - Real presses of the other buttons, and the other button actions
-- Real presses of the brightness keys, the Mac's own screen with them, and more
-  than one monitor
+- Real presses of the brightness keys (simulated presses work), using them for the
+  Mac's own screen, and more than one monitor
 - Live smooth scrolling, including its safeguard described below
 - Switch Computer
 - Low battery notifications
@@ -166,6 +167,30 @@ off smooth scrolling in other apps, such as Mos or LinearMouse, first.
 > keyboard until the Mac is restarted. PairBar checks once a second and stops
 > filtering if the permission is gone, but this safeguard is untested.
 
+## Privacy
+
+PairBar is built not to receive what you type.
+
+- **From the dongle,** it uses Logitech's control channel, not the interface that
+  carries typing. It reads battery levels and settings there, and receives presses
+  of the mouse buttons you changed and, while a supported monitor is connected, the
+  two brightness keys. It drops any other key that arrives there.
+- **From macOS,** it receives scroll events, and only while smooth scrolling is on.
+  It doesn't listen for keys or clicks and doesn't ask for Input Monitoring.
+- **Accessibility** would allow an app to do more than PairBar does with it. macOS
+  has no smaller permission for this, so allow it only if you trust the app.
+  PairBar uses it for smooth scrolling and for button actions that send a key or a
+  click.
+- **Network:** PairBar has no network code. It collects nothing and sends nothing.
+- **Saved on your Mac:** your PairBar settings and the last reading of each device,
+  which includes the names of the computers it is paired with. Monitor names are
+  not saved.
+
+Since 0.6 the app uses Apple's hardened runtime, which makes it harder for other
+programs to load code into it and borrow its permission. It is still signed ad hoc
+and not notarized, so macOS can't tell you who made it. The source is here to
+check, and you can build it yourself.
+
 ## Permissions
 
 - **Accessibility:** for smooth scrolling, because PairBar has to replace the
@@ -173,12 +198,6 @@ off smooth scrolling in other apps, such as Mos or LinearMouse, first.
   reads scroll events only, never your keys or clicks. Everything else works
   without this permission.
 - **Notifications:** only for the low battery alert.
-
-PairBar never receives what you type. From a keyboard it takes over the two
-brightness keys and drops anything else, and it doesn't open the dongle's keyboard
-interface. It doesn't ask for Input Monitoring.
-
-PairBar makes no network connections.
 
 The download is signed ad hoc, and so is your own build if your Mac has no Apple
 Development signing identity. macOS may then forget the Accessibility permission
