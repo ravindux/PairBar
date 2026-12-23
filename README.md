@@ -7,6 +7,27 @@ common settings without opening another app.
 PairBar is unofficial. It is not affiliated with, endorsed by or supported by
 Logitech.
 
+## Download
+
+You need macOS 13 or later.
+
+1. Download the zip from the
+   [latest release](https://github.com/ravindux/PairBar/releases/latest).
+2. Unzip it and move PairBar to your Applications folder.
+3. Open PairBar. macOS blocks it the first time, because the app is not notarized
+   by Apple.
+4. Open System Settings > Privacy & Security, scroll down and click **Open
+   Anyway** next to the message about PairBar, then confirm with **Open**. Apple
+   describes this [on its support site](https://support.apple.com/en-us/102445).
+
+Do step 4 only if you trust this source. You can also
+[build PairBar yourself](#build-and-run) instead.
+
+**To update:** turn smooth scrolling off, quit PairBar, then replace the app.
+macOS may ask you to allow Accessibility again. If it does, remove the old PairBar
+entry from the Accessibility list first. See the warning under
+[Smooth scrolling](#smooth-scrolling).
+
 ## What it does
 
 - Shows one icon per device in the menu bar: green above 50%, orange up to 50%,
@@ -69,6 +90,8 @@ macOS 26. Pressing the MX Master 3S thumb button to open Mission Control works.
 
 Not tested yet:
 
+- Intel Macs. On Apple silicon, the Intel version does read the devices through
+  Rosetta.
 - Unifying dongles
 - Any other device
 - Real presses of the other buttons, and the other button actions
@@ -90,6 +113,8 @@ You need macOS 13 or later and Xcode or its command line tools
 
 To keep it, move `build/PairBar.app` to your Applications folder. Quit PairBar
 before you rebuild or replace it.
+
+`./build.sh --release` makes the zip for a release, for Apple silicon and Intel.
 
 To change the icon, replace `AppIcon.png` (1024 x 1024) before building.
 
@@ -120,10 +145,11 @@ off smooth scrolling in other apps, such as Mos or LinearMouse, first.
 
 PairBar makes no network connections.
 
-If your Mac has no Apple Development signing identity, the app is signed ad hoc
-and macOS may forget the Accessibility permission after every build. If that
-happens, turn smooth scrolling off, remove PairBar from the Accessibility list in
-System Settings, then turn smooth scrolling on and allow it again.
+The download is signed ad hoc, and so is your own build if your Mac has no Apple
+Development signing identity. macOS may then forget the Accessibility permission
+after every update. If that happens, turn smooth scrolling off, remove PairBar
+from the Accessibility list in System Settings, then turn smooth scrolling on and
+allow it again.
 
 ## Command line
 
