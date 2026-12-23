@@ -1,23 +1,54 @@
 import Foundation
 import IOKit.hid
 
-/// True for a report that means a battery or a connection changed.
-/// `batteryIndexes` maps a reading ID to where that device keeps its battery feature.
-func meansChange(_ r: [UInt8], location: Int, batteryIndexes: [String: UInt8]) -> Bool {
-    guard r.count >= 7 else { return false }
-    if r[0] == 0x10, r[2] == 0x41 { return true }   // a device connected or disconnected
-    // Events carry software ID 0. Replies, ours included, carry the ID of the request.
-    return r[3] & 0x0F == 0 && batteryIndexes["\(location)-\(r[1])"] == r[2]
+/// Where one device keeps the features that send events.
+struct Indexes {
+    var battery, buttons, wireless: UInt8?
 }
 
-/// Listens to the dongles, so a cable going in or out shows up without polling.
+enum Event: Equatable {
+    case changed                    // a battery or a connection changed
+    case pressed(String, UInt16)    // reading ID and button
+}
+
+/// Turns raw reports into events. Remembers which buttons are held, so each press counts once.
+struct Events {
+    /// By reading ID.
+    var indexes: [String: Indexes] = [:]
+    private var held: [String: Set<UInt16>] = [:]
+
+    mutating func handle(_ r: [UInt8], location: Int) -> [Event] {
+        guard r.count >= 7 else { return [] }
+        let id = "\(location)-\(r[1])"
+        if r[0] == 0x10, r[2] == 0x41 {   // a device connected or disconnected
+            held[id] = nil
+            return [.changed]
+        }
+        // Events carry software ID 0. Replies, ours included, carry the ID of the request.
+        guard r[3] & 0x0F == 0, let known = indexes[id] else { return [] }
+        if r[2] == known.battery { return [.changed] }
+        guard r[3] == 0 else { return [] }
+        if r[2] == known.wireless {   // the mouse restarted and forgot its diverted buttons
+            held[id] = nil
+            return [.changed]
+        }
+        guard r[2] == known.buttons, r[0] == 0x11, r.count >= 12 else { return [] }
+        // Up to four buttons held now, padded with zeros.
+        let now = stride(from: 4, to: 12, by: 2).map { UInt16(r[$0]) << 8 | UInt16(r[$0 + 1]) }.filter { $0 != 0 }
+        let new = now.filter { held[id]?.contains($0) != true }
+        held[id] = Set(now)
+        return new.map { .pressed(id, $0) }
+    }
+}
+
+/// Listens to the dongles, for diverted buttons and so a cable going in or out shows up without polling.
 /// Never sends anything. Main thread only.
 final class Listener {
-    var batteryIndexes: [String: UInt8] = [:]
+    var events = Events()
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-    private let changed: () -> Void
+    private let handle: (Event) -> Void
 
-    init(changed: @escaping () -> Void) { self.changed = changed }
+    init(handle: @escaping (Event) -> Void) { self.handle = handle }
 
     /// The manager also picks up dongles that are plugged in later.
     func start() {
@@ -27,7 +58,7 @@ final class Listener {
         let context = Unmanaged.passUnretained(self).toOpaque()
         let plugged: IOHIDDeviceCallback = { context, _, _, _ in
             guard let context else { return }
-            Unmanaged<Listener>.fromOpaque(context).takeUnretainedValue().changed()
+            Unmanaged<Listener>.fromOpaque(context).takeUnretainedValue().handle(.changed)
         }
         IOHIDManagerRegisterDeviceMatchingCallback(manager, plugged, context)
         IOHIDManagerRegisterDeviceRemovalCallback(manager, plugged, context)
@@ -36,8 +67,7 @@ final class Listener {
             let listener = Unmanaged<Listener>.fromOpaque(context).takeUnretainedValue()
             let device = Unmanaged<IOHIDDevice>.fromOpaque(sender).takeUnretainedValue()
             let location = IOHIDDeviceGetProperty(device, kIOHIDLocationIDKey as CFString) as? Int ?? 0
-            if meansChange(reportBytes(reportID, report, length), location: location,
-                           batteryIndexes: listener.batteryIndexes) { listener.changed() }
+            listener.events.handle(reportBytes(reportID, report, length), location: location).forEach(listener.handle)
         }, context)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))

@@ -40,6 +40,7 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
 
 // `--print [--verbose]` reads once in the terminal and exits.
 // `--set name=value` changes one setting and exits.
+// `--buttons [--verbose]` lists the buttons of each mouse and exits.
 // `--open-at-login on|off` does the same as the menu item.
 let arguments = CommandLine.arguments
 if let i = arguments.firstIndex(of: "--open-at-login") {
@@ -57,6 +58,18 @@ if let i = arguments.firstIndex(of: "--open-at-login") {
     }
     let status = SMAppService.mainApp.status
     print("Open at login: \(status == .enabled ? "on" : status == .requiresApproval ? "needs approval in System Settings" : "off")")
+    exit(0)
+}
+if arguments.contains("--buttons") {
+    let found = describeButtons(verbose: arguments.contains("--verbose"))
+    if found.problem != nil || found.mice.isEmpty {
+        print(found.problem == nil ? "No mouse with changeable buttons answered." : "The dongle wasn't found, or macOS blocked access to it.")
+        exit(found.problem == nil ? 3 : 1)
+    }
+    for mouse in found.mice {
+        print(mouse.name)
+        for line in mouse.lines { print("  \(line)") }
+    }
     exit(0)
 }
 if arguments.contains("--print") || arguments.contains("--set") {
@@ -128,7 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private let queue = DispatchQueue(label: "scan")
     private let defaults = UserDefaults.standard
     private let smooth = SmoothScroll()
-    private lazy var listener = Listener { [weak self] in self?.refreshSoon() }
+    private lazy var listener = Listener { [weak self] event in
+        switch event {
+        case .changed: self?.refreshSoon()
+        case .pressed(let id, let button): self?.pressed(button, on: id)
+        }
+    }
+    private let buttons = ButtonMap()
+    private var refreshAgain = false
+    private var terminated: DispatchSourceSignal?
     private var soon: Timer?
     private var timer: Timer?
     private var scanning = false
@@ -161,9 +182,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         updateListener()
         listener.start()
         smooth.update(asking: true)
+        if buttons.usesPermission { askForPermission() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in self?.refreshSoon() }
+        // So that `killall PairBar` also gives the buttons back.
+        signal(SIGTERM, SIG_IGN)
+        terminated = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        terminated?.setEventHandler { NSApp.terminate(nil) }
+        terminated?.resume()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { smooth.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        smooth.stop()
+        // Waits for a scan under way, then gives every button back to macOS.
+        queue.sync {
+            for r in readings.values {
+                var answers = true
+                _ = buttons.sync(r, releaseAll: true) { button, on in
+                    guard answers else { return false }
+                    answers = apply(.button(button, diverted: on), to: r.id) == nil
+                    return answers
+                }
+            }
+        }
+    }
 
     /// The app was called LogiBattery before 0.4. Copies its settings once.
     private func importOldSettings() {
@@ -185,7 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         guard !scanning else { return }
         scanning = true
         queue.async {
-            let result = scan()
+            var result = scan()
+            if case .ok(let fresh) = result {
+                result = .ok(fresh.map { r in
+                    self.buttons.sync(r) { apply(.button($0, diverted: $1), to: r.id) == nil }
+                })
+            }
             DispatchQueue.main.async { self.finish(result) }
         }
     }
@@ -201,7 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     private func updateListener() {
-        listener.batteryIndexes = readings.compactMapValues { $0.batteryIndex }
+        listener.events.indexes = readings.mapValues {
+            Indexes(battery: $0.batteryIndex, buttons: $0.buttonIndex, wireless: $0.wirelessIndex)
+        }
     }
 
     private func finish(_ result: ScanResult) {
@@ -233,6 +282,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         updateIcon()
         // Rebuilding would close a submenu that is open.
         if menu.highlightedItem?.submenu == nil, shown != current() { rebuild() }
+        if refreshAgain {
+            refreshAgain = false
+            refresh()
+        }
+    }
+
+    // MARK: Buttons
+
+    private func pressed(_ button: UInt16, on id: String) {
+        guard let r = readings[id] else { return }
+        buttons.action(r.name, button)?.run()
+    }
+
+    private func setAction(_ action: Action?, for button: UInt16, on r: Reading) {
+        buttons.set(action, r.name, button)
+        if action?.needsPermission == true { askForPermission() }
+        // The scan tells the mouse. One under way may have passed the buttons already.
+        if scanning { refreshAgain = true } else { refresh() }
+    }
+
+    private func askForPermission() {
+        guard !AXIsProcessTrusted() else { return }
+        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    }
+
+    private func buttonItem(_ offered: [Button], for r: Reading) -> NSMenuItem {
+        var items = offered.map { button -> NSMenuItem in
+            let chosen = buttons.action(r.name, button.id)
+            var choices: [NSMenuItem] = [ActionItem("Default", checked: chosen == nil) { [weak self] in
+                self?.setAction(nil, for: button.id, on: r)
+            }, .separator()]
+            choices += Action.allCases.map { action in
+                ActionItem(action.title, checked: chosen == action) { [weak self] in
+                    self?.setAction(action, for: button.id, on: r)
+                }
+            }
+            var title = Button.name(button.id)
+            if let chosen {
+                title += ": \(chosen.title)"
+                if chosen.needsPermission, !AXIsProcessTrusted() {
+                    choices.insert(disabled("Needs Accessibility Permission"), at: 0)
+                    title += " (Needs Permission)"
+                } else if !button.diverted {
+                    title += " (Waiting for the Mouse)"
+                }
+            }
+            return submenu(title, choices)
+        }
+        let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        if running.contains(where: { ["com.logi.optionsplus", "com.logi.cp-dev-mgr"].contains($0) }) {
+            items += [.separator(), disabled("Logi Options+ is running and may override this")]
+        }
+        return submenu("Buttons", items)
     }
 
     private func answeredNow(_ id: String, _ fresh: [Reading]) -> Bool {
@@ -366,6 +469,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if let reversed = c.reversed {
             items.append(item("Reverse Scroll Direction", reversed, .reversed(!reversed)))
         }
+        if let buttons = c.buttons, !buttons.isEmpty { items.append(buttonItem(buttons, for: r)) }
         if let backlight = c.backlight {
             var choices = (c.backlightChoices ?? []).map { choice -> NSMenuItem in
                 var title = "Level \(describe(choice))"

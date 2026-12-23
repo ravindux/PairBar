@@ -26,6 +26,7 @@ Each control appears only if the device supports it.
 | Pointer speed (DPI) | Backlight: off, automatic or a fixed level |
 | Scroll wheel: ratchet, free spin or automatic | F1–F12 as standard or media keys |
 | Scroll direction | |
+| Buttons: see below | |
 
 Either kind of device can also be switched to another computer it is already
 paired with. **Switch Computer sends the device away, and PairBar can't bring it
@@ -33,6 +34,30 @@ back.** To return, use the button on the device itself.
 
 PairBar never pairs or unpairs devices and never touches firmware. Other software
 that manages the same device, such as Logi Options+, may override its settings.
+
+## Buttons
+
+New in 0.5. Each mouse has a Buttons menu for its extra buttons: wheel click,
+back, forward, thumb button and the one behind the wheel, if the mouse allows it.
+The left and right buttons can't be changed. Every button starts as Default,
+which means PairBar leaves it alone.
+
+| Needs no permission | Needs Accessibility |
+|---|---|
+| Mission Control, App Windows, Show Desktop | Previous Space, Next Space |
+| Take Screenshot (opens the Screenshot toolbar) | Back, Forward, Middle Click |
+| Do Nothing | Copy, Paste, Undo |
+| | Play/Pause, Mute |
+
+- An action runs once, when the button goes down. Holding or dragging does nothing
+  more, so a wheel click set to Middle Click can't drag.
+- Previous and Next Space use the shortcuts in System Settings > Keyboard, and
+  beep if those are off.
+- The mouse sends a changed button to PairBar instead of macOS, so other apps
+  can't see it. Buttons set to Default still reach them.
+- PairBar gives the buttons back when it quits. **If it crashes or is force quit,
+  the changed buttons do nothing** until you open PairBar again or turn the mouse
+  off and on.
 
 ## Supported devices
 
@@ -46,6 +71,8 @@ Not tested yet:
 
 - Unifying dongles
 - Any other device
+- Button actions with real presses (switching each MX Master 3S button over and
+  back does work)
 - Live smooth scrolling, including its safeguard described below
 - Switch Computer
 - Low battery notifications
@@ -65,8 +92,7 @@ You need macOS 13 or later and Xcode or its command line tools
 To keep it, move `build/PairBar.app` to your Applications folder. Quit PairBar
 before you rebuild or replace it.
 
-To give the app an icon, put a 1024 x 1024 `AppIcon.png` next to `build.sh`
-before building.
+To change the icon, replace `AppIcon.png` (1024 x 1024) before building.
 
 ## Smooth scrolling
 
@@ -87,9 +113,10 @@ off smooth scrolling in other apps, such as Mos or LinearMouse, first.
 
 ## Permissions
 
-- **Accessibility:** only for smooth scrolling, because PairBar has to replace the
-  wheel's scroll events. It handles scroll events only, never keys or clicks.
-  Everything else works without this permission.
+- **Accessibility:** for smooth scrolling, because PairBar has to replace the
+  wheel's scroll events, and for button actions that send a key or a click. It
+  reads scroll events only, never your keys or clicks. Everything else works
+  without this permission.
 - **Notifications:** only for the low battery alert.
 
 PairBar makes no network connections.
@@ -104,6 +131,7 @@ System Settings, then turn smooth scrolling on and allow it again.
     app=build/PairBar.app/Contents/MacOS/PairBar
     $app --print              # show charge and settings, then exit
     $app --print --verbose    # also show the raw messages
+    $app --buttons            # list the mouse buttons, then exit
     $app --set dpi=1200       # change one setting, then exit
     $app --open-at-login on   # or off
 
@@ -116,7 +144,8 @@ System Settings, then turn smooth scrolling on and allow it again.
 | `fkeys` | `standard`, `media` |
 
 The output of `--print` includes the names of the computers your devices are
-paired with. Remove them before you post it in a bug report.
+paired with. With `--verbose`, both `--print` and `--buttons` also contain them as
+hex codes. Remove them before you post the output in a bug report.
 
 ## Credits
 

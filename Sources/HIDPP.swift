@@ -9,7 +9,10 @@ struct Reading: Codable, Equatable {
     var level: String       // "full", "good", "low", "critical" or ""
     var state: String       // "charging", "fully charged" or ""
     var date: Date
-    var batteryIndex: UInt8? // where the device keeps its battery feature
+    // Where the device keeps the features that send events.
+    var batteryIndex: UInt8?
+    var buttonIndex: UInt8?
+    var wirelessIndex: UInt8?
     var controls: Controls? // nil when the device fell silent
 }
 
@@ -23,6 +26,7 @@ struct Controls: Codable, Equatable {
     var backlightChoices: [Backlight]?
     var mediaKeys: Bool?    // true: media keys without Fn. false: standard F1-F12.
     var computers: [Computer]?
+    var buttons: [Button]?  // only those that can be given an action
 }
 
 enum WheelMode: String, Codable { case auto, ratchet, free }
@@ -41,6 +45,7 @@ struct Computer: Codable, Equatable {
 
 enum Change {
     case dpi(Int), wheel(WheelMode), reversed(Bool), backlight(Backlight), mediaKeys(Bool), computer(UInt8)
+    case button(UInt16, diverted: Bool)
 }
 
 enum ScanResult {
@@ -206,7 +211,13 @@ private final class Receiver {
         } else {
             return nil
         }
-        let controls = controls(slot)
+        reading.wirelessIndex = index(of: 0x1D4B, slot: slot)   // WIRELESS_DEVICE_STATUS
+        var controls = controls(slot)
+        if !isKeyboard, let feature = index(of: 0x1B04, slot: slot) {   // REPROG_CONTROLS_V4
+            reading.buttonIndex = feature
+            controls.buttons = allButtons(slot, feature)?.filter { Button.canOffer($0.id, flags: $0.flags) }
+                .compactMap { b in isDiverted(slot, feature, b.id).map { Button(id: b.id, diverted: $0) } }
+        }
         reading.controls = silent ? nil : controls
         return reading
     }
@@ -302,6 +313,30 @@ private final class Receiver {
         return found
     }
 
+    private func allButtons(_ slot: UInt8, _ f: UInt8) -> [(id: UInt16, flags: UInt8)]? {
+        guard let count = call(slot, f, 0)?.first else { return nil }
+        return (0..<count).compactMap { i in
+            call(slot, f, 1, [i]).map { (UInt16($0[0]) << 8 | UInt16($0[1]), $0[4]) }
+        }
+    }
+
+    private func isDiverted(_ slot: UInt8, _ f: UInt8, _ button: UInt16) -> Bool? {
+        call(slot, f, 2, [UInt8(button >> 8), UInt8(button & 0xFF)]).map { $0[2] & 0x01 != 0 }
+    }
+
+    /// Every button with its flags and state, for `--buttons`.
+    func describeButtons(slot: UInt8) -> [String]? {
+        guard ping(slot), let f = index(of: 0x1B04, slot: slot), let all = allButtons(slot, f) else { return nil }
+        return all.map { id, flags in
+            let state = call(slot, f, 2, [UInt8(id >> 8), UInt8(id & 0xFF)])
+            let raw = state.map { $0[2...4].map { String(format: "%02x", $0) }.joined(separator: " ") } ?? "no answer"
+            let use = Button.canOffer(id, flags: flags) ? "can be changed" : "left alone"
+            return "\(String(format: "%04x", id)) \(Button.name(id)): \(use), "
+                + "\(state.map { $0[2] & 0x01 != 0 } ?? false ? "diverted" : "not diverted") "
+                + "(flags \(String(format: "%02x", flags)), state \(raw))"
+        }
+    }
+
     /// Writes one setting and reads it back. Returns what went wrong, or nil.
     func apply(_ change: Change, slot: UInt8) -> String? {
         guard ping(slot) else { return "The device didn't answer. Press a key or move the mouse, then try again." }
@@ -345,6 +380,11 @@ private final class Receiver {
             guard let f = index(of: 0x40A3, slot: slot), let host = currentHost(slot) else { return Self.missing }
             _ = call(slot, f, 1, [host, on ? 1 : 0])
             ok = call(slot, f, 0, [host]).map { $0[1] != 0 } == on
+        case .button(let id, let on):
+            guard id != Button.left, id != Button.right, let f = index(of: 0x1B04, slot: slot) else { return Self.missing }
+            // 1 is the new value, 2 says to change it. Only until the mouse is turned off; zeros keep the rest.
+            _ = call(slot, f, 3, [UInt8(id >> 8), UInt8(id & 0xFF), on ? 3 : 2, 0, 0])
+            ok = isDiverted(slot, f, id) == on
         case .computer(let host):
             guard let f = index(of: 0x1814, slot: slot) else { return Self.missing }
             // The device leaves at once, so silence means it worked.
@@ -398,6 +438,19 @@ func scan(verbose: Bool = false) -> ScanResult {
         }
     }
     return problem ?? .ok(readings.sorted { $0.id < $1.id })
+}
+
+/// The buttons of every mouse that answers, as text.
+func describeButtons(verbose: Bool) -> (problem: ScanResult?, mice: [(name: String, lines: [String])]) {
+    var mice: [(String, [String])] = []
+    let problem = eachReceiver(verbose: verbose) { receiver, location in
+        for slot in UInt8(1)...6 {
+            guard let r = receiver.read(slot: slot, id: "\(location)-\(slot)"), !r.isKeyboard,
+                  let lines = receiver.describeButtons(slot: slot) else { continue }
+            mice.append((r.name, lines))
+        }
+    }
+    return (problem, mice)
 }
 
 /// Changes one setting on the device with this reading ID. Returns what went wrong, or nil.
