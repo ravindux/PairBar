@@ -65,14 +65,13 @@ Devices connected through a Logi Bolt or Unifying dongle. Devices connected over
 Bluetooth or only by cable are not supported.
 
 Tested with an MX Master 3S and an MX Keys S on one Logi Bolt dongle, on
-macOS 26.
+macOS 26. Pressing the MX Master 3S thumb button to open Mission Control works.
 
 Not tested yet:
 
 - Unifying dongles
 - Any other device
-- Button actions with real presses (switching each MX Master 3S button over and
-  back does work)
+- Real presses of the other buttons, and the other button actions
 - Live smooth scrolling, including its safeguard described below
 - Switch Computer
 - Low battery notifications
