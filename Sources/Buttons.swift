@@ -73,11 +73,16 @@ enum Action: String, CaseIterable {
     }
 }
 
+/// Opened as an app, because macOS kills its executable when another app runs it directly.
 private func openMissionControl(_ arguments: [String]) {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control")
-    process.arguments = arguments
-    do { try process.run() } catch { NSSound.beep() }
+    let options = NSWorkspace.OpenConfiguration()
+    options.arguments = arguments
+    options.createsNewApplicationInstance = true   // or the arguments could be dropped
+    options.addsToRecentItems = false
+    NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                       configuration: options) { _, error in
+        if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+    }
 }
 
 private func press(_ key: Int, _ flags: CGEventFlags) {
