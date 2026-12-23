@@ -13,16 +13,22 @@ Logitech.
 
 You need macOS 13 or later.
 
-1. Download the zip from the
+1. Connect your mouse and keyboard to the USB dongle. If they already work through
+   it, skip this step. To pair them with a Logi Bolt dongle, open
+   [Logi Web Connect](https://logiwebconnect.com/) in Chrome, Edge or Opera. For a
+   Unifying dongle, use Logitech's
+   [Unifying Software](https://support.logi.com/hc/en-gb/articles/360025283513-Logitech-Unifying-Software).
+   PairBar doesn't pair devices itself.
+2. Download the zip from the
    [latest release](https://github.com/ravindux/PairBar/releases/latest).
-2. Unzip it and move PairBar to your Applications folder.
-3. Open PairBar. macOS blocks it the first time, because the app is not notarized
+3. Unzip it and move PairBar to your Applications folder.
+4. Open PairBar. macOS blocks it the first time, because the app is not notarized
    by Apple.
-4. Open System Settings > Privacy & Security, scroll down and click **Open
+5. Open System Settings > Privacy & Security, scroll down and click **Open
    Anyway** next to the message about PairBar, then confirm with **Open**. Apple
    describes this [on its support site](https://support.apple.com/en-us/102445).
 
-Do step 4 only if you trust this source. You can also
+Do step 5 only if you trust this source. You can also
 [build PairBar yourself](#build-and-run) instead.
 
 **To update:** turn smooth scrolling off, quit PairBar, then replace the app.
