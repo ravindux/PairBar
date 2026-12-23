@@ -191,25 +191,31 @@ final class ButtonMap {
         defaults.set(all.sorted(), forKey: "divertedButtons")
     }
 
-    /// Makes a mouse match the saved actions, given what was just read from it.
+    /// Makes a device match the saved actions, given what was just read from it.
     /// Leaves alone what another app diverted. `divert` returns whether it worked.
-    func sync(_ r: Reading, releaseAll: Bool = false, divert: (UInt16, Bool) -> Bool) -> Reading {
+    func sync(_ r: Reading, brightness: Bool = false, releaseAll: Bool = false, divert: (UInt16, Bool) -> Bool) -> Reading {
         var r = r
-        for (i, button) in (r.controls?.buttons ?? []).enumerated() {
-            let key = key(r.name, button.id)
-            let wanted = !releaseAll && action(r.name, button.id) != nil
-            if wanted, !button.diverted {
+        sync(r.name, &r.controls, \.buttons, divert) { !releaseAll && action(r.name, $0) != nil }
+        sync(r.name, &r.controls, \.brightnessKeys, divert) { _ in !releaseAll && brightness }
+        return r
+    }
+
+    private func sync(_ name: String, _ controls: inout Controls?, _ list: WritableKeyPath<Controls, [Button]?>,
+                      _ divert: (UInt16, Bool) -> Bool, wanted: (UInt16) -> Bool) {
+        for (i, button) in (controls?[keyPath: list] ?? []).enumerated() {
+            let key = key(name, button.id)
+            if wanted(button.id) {
+                guard !button.diverted else { continue }
                 setOurs(key, true)
-                if divert(button.id, true) { r.controls?.buttons?[i].diverted = true }
-            } else if !wanted, isOurs(key) {
+                if divert(button.id, true) { controls?[keyPath: list]?[i].diverted = true }
+            } else if isOurs(key) {
                 if !button.diverted {
                     setOurs(key, false)
                 } else if divert(button.id, false) {
                     setOurs(key, false)
-                    r.controls?.buttons?[i].diverted = false
+                    controls?[keyPath: list]?[i].diverted = false
                 }
             }
         }
-        return r
     }
 }

@@ -41,6 +41,7 @@ let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
 // `--print [--verbose]` reads once in the terminal and exits.
 // `--set name=value` changes one setting and exits.
 // `--buttons [--verbose]` lists the buttons of each mouse and exits.
+// `--monitors` lists the external monitors that answer and exits. `--set brightness=N` takes percent.
 // `--open-at-login on|off` does the same as the menu item.
 let arguments = CommandLine.arguments
 if let i = arguments.firstIndex(of: "--open-at-login") {
@@ -70,6 +71,31 @@ if arguments.contains("--buttons") {
         print(mouse.name)
         for line in mouse.lines { print("  \(line)") }
     }
+    exit(0)
+}
+if arguments.contains("--monitors") || arguments.contains(where: { $0.hasPrefix("brightness=") }) {
+    let monitors = Monitor.scan(Monitor.connected())
+    if monitors.isEmpty {
+        print("No external monitor answered.")
+        exit(3)
+    }
+    if let setting = arguments.first(where: { $0.hasPrefix("brightness=") }) {
+        guard arguments.contains("--set"), let percent = Int(setting.dropFirst(11)), (0...100).contains(percent) else {
+            print("Use --set brightness=N with N from 0 to 100.")
+            exit(4)
+        }
+        guard monitors.count == 1 else {
+            print("More than one monitor answered, so nothing was changed.")
+            exit(3)
+        }
+        let value = Monitor.value(percent, of: monitors[0].max)
+        let worked = monitors[0].write(value)
+        usleep(100_000)
+        let now = monitors[0].readAgain()
+        print("\(monitors[0].label.name): \(worked && now == value ? "changed" : "the monitor didn't keep the new value")")
+        exit(worked && now == value ? 0 : 5)
+    }
+    for m in monitors { print("\(m.label.name): brightness \(m.current) of \(m.max)") }
     exit(0)
 }
 if arguments.contains("--print") || arguments.contains("--set") {
@@ -145,9 +171,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         switch event {
         case .changed: self?.refreshSoon()
         case .pressed(let id, let button): self?.pressed(button, on: id)
+        case .released(_, let button): self?.brightness.released(button)
         }
     }
     private let buttons = ButtonMap()
+    private let brightness = Brightness()
     private var refreshAgain = false
     private var terminated: DispatchSourceSignal?
     private var soon: Timer?
@@ -162,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         importOldSettings()
-        defaults.register(defaults: ["showPercentage": true])
+        defaults.register(defaults: ["showPercentage": true, "brightnessKeys": true])
         if let data = defaults.data(forKey: "readings"),
            let saved = try? JSONDecoder().decode([String: Reading].self, from: data) {
             readings = saved
@@ -184,7 +212,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         smooth.update(asking: true)
         if buttons.usesPermission { askForPermission() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
-                                                          queue: .main) { [weak self] _ in self?.refreshSoon() }
+                                                          queue: .main) { [weak self] _ in
+            self?.brightness.didWake()
+            self?.refreshSoon()
+        }
+        // The monitor may be gone when the Mac wakes, so the keyboard gets its keys back first.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.brightness.willSleep()
+            self.release(self.readings.values.filter { $0.isKeyboard }, keepActions: true)
+        }
+        brightness.changed = { [weak self] in
+            self?.sync()
+            self?.rebuildIfClosed()
+        }
+        brightness.start()
         // So that `killall PairBar` also gives the buttons back.
         signal(SIGTERM, SIG_IGN)
         terminated = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -194,11 +237,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func applicationWillTerminate(_ notification: Notification) {
         smooth.stop()
-        // Waits for a scan under way, then gives every button back to macOS.
+        release(Array(readings.values))
+    }
+
+    /// Waits for a scan under way, then gives buttons and keys back to macOS.
+    private func release(_ devices: [Reading], keepActions: Bool = false) {
         queue.sync {
-            for r in readings.values {
+            for var r in devices {
+                // They may have been taken over since this was read.
+                var controls = r.controls ?? Controls()
+                controls.buttons = controls.buttons?.map { Button(id: $0.id, diverted: true) }
+                controls.brightnessKeys = controls.brightnessKeys?.map { Button(id: $0.id, diverted: true) }
+                r.controls = controls
                 var answers = true
-                _ = buttons.sync(r, releaseAll: true) { button, on in
+                _ = buttons.sync(r, releaseAll: !keepActions) { button, on in
                     guard answers else { return false }
                     answers = apply(.button(button, diverted: on), to: r.id) == nil
                     return answers
@@ -220,17 +272,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         refresh()
+        brightness.menuOpened()
         rebuild()
     }
 
     private func refresh() {
         guard !scanning else { return }
         scanning = true
+        let brightness = brightness.wantsKeys
         queue.async {
             var result = scan()
             if case .ok(let fresh) = result {
                 result = .ok(fresh.map { r in
-                    self.buttons.sync(r) { apply(.button($0, diverted: $1), to: r.id) == nil }
+                    self.buttons.sync(r, brightness: brightness) { apply(.button($0, diverted: $1), to: r.id) == nil }
                 })
             }
             DispatchQueue.main.async { self.finish(result) }
@@ -280,26 +334,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
         updateListener()
         updateIcon()
-        // Rebuilding would close a submenu that is open.
-        if menu.highlightedItem?.submenu == nil, shown != current() { rebuild() }
+        if shown != current() { rebuildIfClosed() }
         if refreshAgain {
             refreshAgain = false
             refresh()
         }
     }
 
+    /// Rebuilding would close a submenu that is open.
+    private func rebuildIfClosed() {
+        if menu.highlightedItem?.submenu == nil { rebuild() }
+    }
+
     // MARK: Buttons
+
+    /// The scan tells the devices. One under way may have passed the buttons already.
+    private func sync() {
+        if scanning { refreshAgain = true } else { refresh() }
+    }
 
     private func pressed(_ button: UInt16, on id: String) {
         guard let r = readings[id] else { return }
+        if r.isKeyboard {
+            if button == BrightnessKey.down || button == BrightnessKey.up { brightness.pressed(button) }
+            return
+        }
         buttons.action(r.name, button)?.run()
     }
 
     private func setAction(_ action: Action?, for button: UInt16, on r: Reading) {
         buttons.set(action, r.name, button)
         if action?.needsPermission == true { askForPermission() }
-        // The scan tells the mouse. One under way may have passed the buttons already.
-        if scanning { refreshAgain = true } else { refresh() }
+        sync()
     }
 
     private func askForPermission() {
@@ -486,6 +552,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
         if let media = c.mediaKeys {
             items.append(item("Use F1–F12 as Standard Function Keys", !media, .mediaKeys(!media)))
+        }
+        if let keys = c.brightnessKeys, !keys.isEmpty, brightness.hasMonitor {
+            let usable = brightness.canServeBuiltIn
+            let title = "Brightness Keys Control External Monitor" + (usable ? "" : " (Not Available)")
+            items.append(ActionItem(title, checked: brightness.isOn && usable) { [weak self] in self?.brightness.isOn.toggle() })
         }
         if let computers = c.computers, computers.contains(where: { !$0.current }) {
             items.append(submenu("Switch Computer", computers.map {

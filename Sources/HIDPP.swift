@@ -27,6 +27,7 @@ struct Controls: Codable, Equatable {
     var mediaKeys: Bool?    // true: media keys without Fn. false: standard F1-F12.
     var computers: [Computer]?
     var buttons: [Button]?  // only those that can be given an action
+    var brightnessKeys: [Button]?
 }
 
 enum WheelMode: String, Codable { case auto, ratchet, free }
@@ -213,10 +214,12 @@ private final class Receiver {
         }
         reading.wirelessIndex = index(of: 0x1D4B, slot: slot)   // WIRELESS_DEVICE_STATUS
         var controls = controls(slot)
-        if !isKeyboard, let feature = index(of: 0x1B04, slot: slot) {   // REPROG_CONTROLS_V4
+        if let feature = index(of: 0x1B04, slot: slot) {   // REPROG_CONTROLS_V4
             reading.buttonIndex = feature
-            controls.buttons = allButtons(slot, feature)?.filter { Button.canOffer($0.id, flags: $0.flags) }
+            let offered = allButtons(slot, feature)?
+                .filter { isKeyboard ? BrightnessKey.canOffer($0.id, flags: $0.flags) : Button.canOffer($0.id, flags: $0.flags) }
                 .compactMap { b in isDiverted(slot, feature, b.id).map { Button(id: b.id, diverted: $0) } }
+            if isKeyboard { controls.brightnessKeys = offered } else { controls.buttons = offered }
         }
         reading.controls = silent ? nil : controls
         return reading

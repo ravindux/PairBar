@@ -9,6 +9,7 @@ struct Indexes {
 enum Event: Equatable {
     case changed                    // a battery or a connection changed
     case pressed(String, UInt16)    // reading ID and button
+    case released(String, UInt16)
 }
 
 /// Turns raw reports into events. Remembers which buttons are held, so each press counts once.
@@ -21,23 +22,26 @@ struct Events {
         guard r.count >= 7 else { return [] }
         let id = "\(location)-\(r[1])"
         if r[0] == 0x10, r[2] == 0x41 {   // a device connected or disconnected
-            held[id] = nil
-            return [.changed]
+            return letGo(id) + [.changed]
         }
         // Events carry software ID 0. Replies, ours included, carry the ID of the request.
         guard r[3] & 0x0F == 0, let known = indexes[id] else { return [] }
         if r[2] == known.battery { return [.changed] }
         guard r[3] == 0 else { return [] }
         if r[2] == known.wireless {   // the mouse restarted and forgot its diverted buttons
-            held[id] = nil
-            return [.changed]
+            return letGo(id) + [.changed]
         }
         guard r[2] == known.buttons, r[0] == 0x11, r.count >= 12 else { return [] }
         // Up to four buttons held now, padded with zeros.
         let now = stride(from: 4, to: 12, by: 2).map { UInt16(r[$0]) << 8 | UInt16(r[$0 + 1]) }.filter { $0 != 0 }
-        let new = now.filter { held[id]?.contains($0) != true }
+        let before = held[id] ?? []
         held[id] = Set(now)
-        return new.map { .pressed(id, $0) }
+        return before.subtracting(now).sorted().map { .released(id, $0) }
+            + now.filter { !before.contains($0) }.map { .pressed(id, $0) }
+    }
+
+    private mutating func letGo(_ id: String) -> [Event] {
+        (held.removeValue(forKey: id) ?? []).sorted().map { .released(id, $0) }
     }
 }
 

@@ -55,7 +55,7 @@ Each control appears only if the device supports it.
 | Pointer speed (DPI) | Backlight: off, automatic or a fixed level |
 | Scroll wheel: ratchet, free spin or automatic | F1–F12 as standard or media keys |
 | Scroll direction | |
-| Buttons: see below | |
+| Buttons: see below | Brightness keys for an external monitor: see below |
 
 Either kind of device can also be switched to another computer it is already
 paired with. **Switch Computer sends the device away, and PairBar can't bring it
@@ -88,6 +88,26 @@ which means PairBar leaves it alone.
   the changed buttons do nothing** until you open PairBar again or turn the mouse
   off and on.
 
+## Brightness keys
+
+New in 0.6. The brightness keys of a keyboard such as the MX Keys S can change an
+external monitor. PairBar does this while a monitor that supports it is connected.
+To stop it, turn off "Brightness Keys Control External Monitor" under the keyboard
+in the menu.
+
+- The keys change the screen the pointer is on, in 16 steps. Hold a key to keep
+  going. On the Mac's own screen they work as usual.
+- The monitor must support DDC/CI, and it must be turned on in the monitor's own
+  menu. Many HDMI ports, hubs and DisplayLink docks don't pass it on.
+- PairBar changes brightness only, never another monitor setting, and only when you
+  press a key.
+- It needs a Mac with Apple silicon. On Intel Macs the option doesn't appear.
+- It relies on private macOS calls, so a macOS update could break it. The option
+  then disappears and the keys work as before.
+- PairBar gives the keys back when it quits, when the Mac sleeps and when the
+  monitor is disconnected. **If it crashes or is force quit, these two keys do
+  nothing** until you open PairBar again or turn the keyboard off and on.
+
 ## Supported devices
 
 Devices connected through a Logi Bolt or Unifying dongle. Devices connected over
@@ -95,6 +115,7 @@ Bluetooth or only by cable are not supported.
 
 Tested with an MX Master 3S and an MX Keys S on one Logi Bolt dongle, on
 macOS 26. Pressing the MX Master 3S thumb button to open Mission Control works.
+Changing the brightness of one monitor over DDC/CI works, on macOS 27.
 
 Not tested yet:
 
@@ -103,6 +124,8 @@ Not tested yet:
 - Unifying dongles
 - Any other device
 - Real presses of the other buttons, and the other button actions
+- Real presses of the brightness keys, the Mac's own screen with them, and more
+  than one monitor
 - Live smooth scrolling, including its safeguard described below
 - Switch Computer
 - Low battery notifications
@@ -165,6 +188,7 @@ allow it again.
     $app --print              # show charge and settings, then exit
     $app --print --verbose    # also show the raw messages
     $app --buttons            # list the mouse buttons, then exit
+    $app --monitors           # show monitors and their brightness, then exit
     $app --set dpi=1200       # change one setting, then exit
     $app --open-at-login on   # or off
 
@@ -175,6 +199,7 @@ allow it again.
 | `reverse` | `on`, `off` |
 | `backlight` | `off`, `auto`, or a level such as `3` |
 | `fkeys` | `standard`, `media` |
+| `brightness` | `0` to `100`, if one external monitor answers |
 
 The output of `--print` includes the names of the computers your devices are
 paired with. With `--verbose`, both `--print` and `--buttons` also contain them as
@@ -184,6 +209,8 @@ hex codes. Remove them before you post the output in a bug report.
 
 [Solaar](https://github.com/pwr-Solaar/Solaar), the Linux device manager for
 Logitech hardware, was the reference for the HID++ protocol.
+[MonitorControl](https://github.com/MonitorControl/MonitorControl) was the
+reference for talking to monitors. No code was copied from either.
 
 ## License
 
